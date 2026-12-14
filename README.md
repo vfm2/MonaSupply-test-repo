@@ -26,7 +26,7 @@ Open the Vite URL printed in the terminal (normally `http://localhost:5173`). Th
 | `npm run build` | Build shared contracts, API, and frontend |
 | `npm run lint` | Lint the repository |
 | `npm run typecheck` | Type-check all workspaces |
-| `npm test` | Run API database and frontend unit tests |
+| `npm test` | Run API and frontend unit tests |
 | `npm run db:init` | Apply development database migrations and seed starter records |
 | `npm run db:reset` | Recreate the development database and starter records |
 
@@ -40,7 +40,25 @@ Tests create an isolated in-memory SQLite database. They do not read or modify t
 - `apps/api`: Express and TypeScript API process, SQLite initialization, and versioned schema migrations.
 - `packages/contracts`: Shared TypeScript data and request contracts used across application workspaces.
 
-Products, Inventory, and Orders are the intended business-module boundaries. Database tables and shared contracts establish their initial data relationships; business routes and workflows are intentionally not implemented in this foundation.
+Products, Inventory, and Orders are business modules under `apps/api/src/modules`. Each module has a `contract.ts` (service interface), `service.ts` (business logic), and `routes.ts` (thin HTTP layer). Modules own their tables and interact only through injected service interfaces wired in `apps/api/src/app.ts`.
+
+### API
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| `GET` | `/api/products?search=&category=&minPriceCents=&maxPriceCents=` | List and filter products |
+| `GET` / `PATCH` | `/api/products/:id` | Retrieve or update a product |
+| `POST` | `/api/products` | Create a product (starts with zero stock) |
+| `GET` | `/api/inventory?lowStock=true` | List stock levels |
+| `GET` | `/api/inventory/adjustments?productId=` | Adjustment history, newest first |
+| `GET` | `/api/inventory/:productId` | Current stock for a product |
+| `POST` | `/api/inventory/:productId/adjustments` | Adjust stock with `{ delta, reason }` |
+| `PUT` | `/api/inventory/:productId/threshold` | Set `{ lowStockThreshold }` |
+| `GET` / `POST` | `/api/orders` | List orders (`?status=`) or create one with `{ items: [{ productId, quantity }] }` |
+| `GET` | `/api/orders/:id` | Retrieve an order |
+| `POST` | `/api/orders/:id/confirm` \| `fulfill` \| `cancel` | Change order status |
+
+Prices are integer cents. Orders capture product name, SKU, and unit price at creation, so later price changes do not alter historical totals. Order status moves from pending to confirmed or cancelled, and from confirmed to fulfilled or cancelled; fulfilled and cancelled are terminal. Pending orders do not reserve stock. Confirmation deducts stock and cancellation of a confirmed order restores it, each in a single transaction with the status change. Errors use the `{ error: { code, message, details? } }` shape.
 
 ## GitHub Codespaces
 
