@@ -1,0 +1,41 @@
+{
+  "name": "monasupply",
+  "private": true,
+  "version": "1.0.0",
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "predev": "npm run build --workspace @monasupply/contracts",
+    "dev": "concurrently -k -n api,web -c blue,green \"npm:dev --workspace @monasupply/api\" \"npm:dev --workspace @monasupply/web\"",
+    "build": "npm run build --workspace @monasupply/contracts && npm run build --workspace @monasupply/api && npm run build --workspace @monasupply/web",
+    "typecheck": "npm run build --workspace @monasupply/contracts && npm run typecheck --workspace @monasupply/api && npm run typecheck --workspace @monasupply/web",
+    "test": "npm run build --workspace @monasupply/contracts && npm run test --workspace @monasupply/api && npm run test --workspace @monasupply/web",
+    "lint": "eslint .",
+    "db:init": "npm run db:init --workspace @monasupply/api",
+    "db:reset": "npm run db:reset --workspace @monasupply/api",
+    "start": "npm run start --workspace @monasupply/api"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.39.0",
+    "concurrently": "^9.2.1",
+    "eslint": "^9.39.0",
+    "globals": "^16.5.0",
+    "typescript-eslint": "8.29.1",
+    "vite": "6.3.5",
+    "typescript": "5.8.3"
+  },
+  "overrides": {
+    "vite-node": {
+      "vite": "$vite"
+    },
+    "vitest": {
+      "vite": "$vite"
+    }
+  },
+  "engines": {
+    "node": ">=24 <25",
+    "npm": ">=10"
+  }
+}
