@@ -65,3 +65,54 @@ export interface InventoryAdjustmentInput {
 export interface OrderInput {
   items: Array<{ productId: number; quantity: number }>;
 }
+
+export interface ProductUpdateInput {
+  name?: string;
+  sku?: string;
+  category?: string;
+  priceCents?: number;
+  description?: string;
+}
+
+export interface ProductQuery {
+  search?: string;
+  category?: string;
+  minPriceCents?: number;
+  maxPriceCents?: number;
+}
+
+export interface InventoryLevel {
+  productId: number;
+  productName: string;
+  sku: string;
+  quantity: number;
+  lowStockThreshold: number;
+  isLowStock: boolean;
+  updatedAt: string;
+}
+
+export interface LowStockThresholdInput {
+  lowStockThreshold: number;
+}
+
+export interface StockShortage {
+  productId: number;
+  requested: number;
+  available: number;
+}
+
+export type ApiErrorCode =
+  | "VALIDATION_ERROR"
+  | "NOT_FOUND"
+  | "SKU_CONFLICT"
+  | "INSUFFICIENT_STOCK"
+  | "INVALID_STATUS_TRANSITION"
+  | "INTERNAL_ERROR";
+
+export interface ApiErrorBody {
+  error: {
+    code: ApiErrorCode;
+    message: string;
+    details?: unknown;
+  };
+}
