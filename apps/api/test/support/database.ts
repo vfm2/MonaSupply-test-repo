@@ -6,7 +6,7 @@ export function createTestDatabase({ seed = false } = {}): AppDatabase {
   const db = new Database(":memory:");
   db.pragma("foreign_keys = ON");
   migrate(db);
-  if (seed) seedDatabase(db);
+  if (seed) seedDatabase(db, Date.UTC(2026, 0, 4));
   return db;
 }
 
