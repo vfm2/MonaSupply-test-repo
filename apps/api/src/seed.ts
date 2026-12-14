@@ -28,11 +28,10 @@ const orders: Array<{ status: OrderStatus; hoursAgo: number; items: [sku: string
   { status: "pending", hoursAgo: 2, items: [["SHIP-104", 4], ["SHIP-108", 10]] },
 ];
 
-export function seedDatabase(db: AppDatabase): void {
+export function seedDatabase(db: AppDatabase, now = Date.now()): void {
   const { count } = db.prepare("SELECT COUNT(*) AS count FROM products").get() as { count: number };
   if (count > 0) return;
 
-  const now = Date.now();
   const hour = 3_600_000;
   let time = now - 72 * hour;
   const { products, inventory, orders: orderService } = createServices(db, () => new Date(time).toISOString());

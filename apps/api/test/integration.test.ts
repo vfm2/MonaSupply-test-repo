@@ -1,4 +1,4 @@
-import type { ApiErrorBody, InventoryLevel, Order, Product } from "@monasupply/contracts";
+import type { ApiErrorBody, InventoryAdjustment, InventoryLevel, Order, Product } from "@monasupply/contracts";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { InsufficientStockError, InvalidStatusTransitionError } from "../src/shared/errors.js";
 import { createServiceContext, startTestServer, type ServiceContext, type TestServer } from "./helpers.js";
@@ -36,6 +36,7 @@ describe("cross-module order workflows", () => {
     const order = ctx.services.orders.create({ items: [{ productId: lamp.id, quantity: 2 }, { productId: desk.id, quantity: 1 }] });
     expect(order).toMatchObject({ status: "pending", totalCents: 30000 });
     expect(stockOf(ctx, lamp.id)).toBe(5);
+    expect(stockOf(ctx, desk.id)).toBe(2);
 
     ctx.services.products.update(lamp.id, { priceCents: 9999 });
     const reloaded = ctx.services.orders.get(order.id);
@@ -44,22 +45,42 @@ describe("cross-module order workflows", () => {
   });
 
   it("deducts on confirmation and restores on cancellation exactly once", () => {
-    const order = ctx.services.orders.create({ items: [{ productId: lamp.id, quantity: 3 }] });
+    const order = ctx.services.orders.create({ items: [{ productId: lamp.id, quantity: 3 }, { productId: desk.id, quantity: 2 }] });
     ctx.services.orders.confirm(order.id);
     expect(stockOf(ctx, lamp.id)).toBe(2);
+    expect(stockOf(ctx, desk.id)).toBe(0);
     const afterConfirm = adjustmentCount(ctx);
 
     expect(() => ctx.services.orders.confirm(order.id)).toThrow(InvalidStatusTransitionError);
     expect(stockOf(ctx, lamp.id)).toBe(2);
+    expect(stockOf(ctx, desk.id)).toBe(0);
     expect(adjustmentCount(ctx)).toBe(afterConfirm);
 
     expect(ctx.services.orders.cancel(order.id).status).toBe("cancelled");
     expect(stockOf(ctx, lamp.id)).toBe(5);
+    expect(stockOf(ctx, desk.id)).toBe(2);
     expect(() => ctx.services.orders.cancel(order.id)).toThrow(InvalidStatusTransitionError);
     expect(stockOf(ctx, lamp.id)).toBe(5);
+    expect(stockOf(ctx, desk.id)).toBe(2);
 
-    const history = ctx.services.inventory.listAdjustments({ productId: lamp.id });
-    expect(history.filter((entry) => entry.orderId === order.id).map((entry) => entry.delta).sort()).toEqual([-3, 3]);
+    const history = ctx.services.inventory.listAdjustments({}).filter((entry) => entry.orderId === order.id);
+    expect(history).toHaveLength(4);
+    expect(history).toEqual(expect.arrayContaining([
+      expect.objectContaining({ productId: lamp.id, delta: -3 }),
+      expect.objectContaining({ productId: desk.id, delta: -2 }),
+      expect.objectContaining({ productId: lamp.id, delta: 3 }),
+      expect.objectContaining({ productId: desk.id, delta: 2 }),
+    ]));
+  });
+
+  it("cancels a pending order without changing stock or adjustment history", () => {
+    const order = ctx.services.orders.create({ items: [{ productId: lamp.id, quantity: 3 }, { productId: desk.id, quantity: 2 }] });
+    const before = ctx.services.inventory.listAdjustments({});
+
+    expect(ctx.services.orders.cancel(order.id).status).toBe("cancelled");
+    expect(stockOf(ctx, lamp.id)).toBe(5);
+    expect(stockOf(ctx, desk.id)).toBe(2);
+    expect(ctx.services.inventory.listAdjustments({})).toEqual(before);
   });
 
   it("fails confirmation without side effects when any item is short", () => {
@@ -106,14 +127,18 @@ describe("HTTP API", () => {
     });
     expect(created.status).toBe(201);
     const product = created.body as Product;
+    expect(await server.request("GET", `/api/products/${product.id}`)).toEqual({ status: 200, body: product });
 
     expect((await server.request("POST", `/api/inventory/${product.id}/adjustments`, { delta: 4, reason: "Restock" })).status).toBe(201);
     expect((await server.request("PUT", `/api/inventory/${product.id}/threshold`, { lowStockThreshold: 2 })).status).toBe(200);
 
-    const order = (await server.request("POST", "/api/orders", { items: [{ productId: product.id, quantity: 3 }] })).body as Order;
+    const placed = await server.request("POST", "/api/orders", { items: [{ productId: product.id, quantity: 3 }] });
+    expect(placed.status).toBe(201);
+    const order = placed.body as Order;
     expect(order).toMatchObject({ status: "pending", totalCents: 3897 });
 
     const confirmed = await server.request("POST", `/api/orders/${order.id}/confirm`);
+    expect(confirmed.status).toBe(200);
     expect((confirmed.body as Order).status).toBe("confirmed");
     const level = (await server.request("GET", `/api/inventory/${product.id}`)).body as InventoryLevel;
     expect(level).toMatchObject({ quantity: 1, isLowStock: true });
@@ -123,10 +148,56 @@ describe("HTTP API", () => {
     expect((repeat.body as ApiErrorBody).error.code).toBe("INVALID_STATUS_TRANSITION");
 
     const fulfilled = await server.request("POST", `/api/orders/${order.id}/fulfill`);
+    expect(fulfilled.status).toBe(200);
     expect((fulfilled.body as Order).status).toBe("fulfilled");
 
     const listed = (await server.request("GET", "/api/products?search=note")).body as Product[];
     expect(listed.map((item) => item.sku)).toEqual(["NB-1"]);
+  });
+
+  it("allows only one of two competing confirmations and restores the winner's stock on cancellation", async () => {
+    const created = await server.request("POST", "/api/products", {
+      name: "Shelf", sku: "SH-1", category: "Office", priceCents: 2500,
+    });
+    expect(created.status).toBe(201);
+    const { id: productId } = created.body as Product;
+    const inventoryPath = `/api/inventory/${productId}`;
+    expect((await server.request("POST", `${inventoryPath}/adjustments`, { delta: 3, reason: "Opening stock" })).status).toBe(201);
+    const items = [{ productId, quantity: 2 }];
+    const first = await server.request("POST", "/api/orders", { items });
+    const second = await server.request("POST", "/api/orders", { items });
+    expect([first.status, second.status]).toEqual([201, 201]);
+    const firstId = (first.body as Order).id;
+    const secondId = (second.body as Order).id;
+
+    const [firstResult, secondResult] = await Promise.all([
+      server.request("POST", `/api/orders/${firstId}/confirm`),
+      server.request("POST", `/api/orders/${secondId}/confirm`),
+    ]);
+    const firstWon = firstResult.status === 200;
+    const [winner, loser, confirmed, rejected] = firstWon
+      ? [firstId, secondId, firstResult, secondResult] as const
+      : [secondId, firstId, secondResult, firstResult] as const;
+    expect(confirmed).toMatchObject({ status: 200, body: { id: winner, status: "confirmed" } });
+    expect(rejected).toMatchObject({ status: 409, body: {
+      error: { code: "INSUFFICIENT_STOCK", details: [{ productId, requested: 2, available: 1 }] },
+    } });
+    expect(await server.request("GET", `/api/orders/${loser}`)).toMatchObject({ status: 200, body: { status: "pending" } });
+    expect(await server.request("GET", inventoryPath)).toMatchObject({ status: 200, body: { quantity: 1 } });
+
+    const history = async () => {
+      const response = await server.request("GET", `/api/inventory/adjustments?productId=${productId}`);
+      expect(response.status).toBe(200);
+      return (response.body as InventoryAdjustment[]).map(({ orderId, delta }) => ({ orderId, delta }));
+    };
+    expect(await history()).toEqual([{ orderId: winner, delta: -2 }, { orderId: null, delta: 3 }]);
+
+    const cancelled = await server.request("POST", `/api/orders/${winner}/cancel`);
+    expect(cancelled).toMatchObject({ status: 200, body: { status: "cancelled" } });
+    expect(await server.request("GET", inventoryPath)).toMatchObject({ status: 200, body: { quantity: 3 } });
+    expect(await history()).toEqual([
+      { orderId: winner, delta: 2 }, { orderId: winner, delta: -2 }, { orderId: null, delta: 3 },
+    ]);
   });
 
   it("returns structured errors", async () => {
