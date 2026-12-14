@@ -1,44 +1,77 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import type { OrderStatus } from "@monasupply/contracts";
+import Inventory from "./Inventory.js";
+import Orders from "./Orders.js";
+import Overview from "./Overview.js";
+import Products from "./Products.js";
+import { Icon } from "./ui.js";
 
-type ApiHealth = { status: "ok" | "unavailable" };
+const navigation = {
+  overview: "Overview",
+  products: "Products",
+  inventory: "Inventory",
+  orders: "Orders",
+} as const;
+type View = keyof typeof navigation;
+
+function readRoute() {
+  const [page, option = ""] = window.location.hash.slice(1).split("/");
+  const view = (Object.keys(navigation) as View[]).find((key) => key === page) ?? "overview";
+  return { view, option };
+}
+
+function orderStatus(value: string): OrderStatus | undefined {
+  switch (value) {
+    case "pending":
+    case "confirmed":
+    case "fulfilled":
+    case "cancelled":
+      return value;
+  }
+}
 
 export default function App() {
-  const [apiStatus, setApiStatus] = useState<"checking" | ApiHealth["status"]>("checking");
-
+  const [{ view, option }, setRoute] = useState(readRoute);
+  const main = useRef<HTMLElement>(null);
+  const previous = useRef(view);
   useEffect(() => {
-    fetch("/api/health")
-      .then(async (response) => {
-        if (!response.ok) throw new Error("API unavailable");
-        return response.json() as Promise<ApiHealth>;
-      })
-      .then((health) => setApiStatus(health.status))
-      .catch(() => setApiStatus("unavailable"));
+    function handleRoute() { setRoute(readRoute()); }
+    window.addEventListener("hashchange", handleRoute);
+    return () => window.removeEventListener("hashchange", handleRoute);
   }, []);
+  useEffect(() => {
+    document.title = `${navigation[view]} | MonaSupply`;
+    if (previous.current !== view) {
+      main.current?.focus();
+      previous.current = view;
+    }
+  }, [view]);
 
-  return (
-    <main className="shell">
-      <header className="topbar">
-        <a className="brand" href="/" aria-label="MonaSupply home">
-          <span className="brand-mark">M</span>
-          <span>MonaSupply</span>
-        </a>
-        <span className="workspace">WORKSPACE <span>/</span> FOUNDATION</span>
-      </header>
-      <section className="welcome">
-        <span className="eyebrow">MONA SUPPLY CO.</span>
-        <h1>A clearer view of your supply.</h1>
-        <p>The MonaSupply application foundation is ready. Product, inventory, and order workflows will be built on these modules next.</p>
-        <div className={`connection ${apiStatus === "ok" ? "connected" : ""}`}>
-          <span className="connection-dot" />
-          <span>{apiStatus === "checking" ? "Checking API connection" : apiStatus === "ok" ? "API connected" : "API connection unavailable"}</span>
-        </div>
-      </section>
-      <section className="modules" aria-label="Application modules">
-        <article><span className="module-index">01</span><h2>Products</h2><p>Catalog data and shared contracts.</p><span className="module-state">FOUNDATION READY</span></article>
-        <article><span className="module-index">02</span><h2>Inventory</h2><p>Stock records and database schema.</p><span className="module-state">FOUNDATION READY</span></article>
-        <article><span className="module-index">03</span><h2>Orders</h2><p>Order data model and relationships.</p><span className="module-state">FOUNDATION READY</span></article>
-      </section>
-      <footer><span>MonaSupply · Operations</span><span>Development foundation</span></footer>
-    </main>
-  );
+  const id = Number(option);
+  return <div className="shell">
+    <a className="skip-link" href="#main-content" onClick={(event) => {
+      event.preventDefault();
+      main.current?.focus();
+    }}>Skip to content</a>
+    <header className="masthead">
+      <a className="brand" href="#overview" aria-label="MonaSupply overview">
+        <span className="brand-mark"><Icon name="brand" size={22} /></span>
+        <span>MonaSupply<small>OPERATIONS</small></span>
+      </a>
+      <nav aria-label="Primary">
+        {(Object.keys(navigation) as View[]).map((key) => <a key={key} href={`#${key}`} aria-current={view === key ? "page" : undefined}>
+          <Icon name={key} /> {navigation[key]}
+        </a>)}
+      </nav>
+    </header>
+    <div className="workspace">
+      <header className="topbar"><span>Workspace</span><span className="crumb-slash" aria-hidden="true">/</span><strong>{navigation[view]}</strong></header>
+      <main className="content" id="main-content" ref={main} tabIndex={-1}>
+        {view === "overview" && <Overview />}
+        {view === "products" && <Products />}
+        {view === "inventory" && <Inventory key={option} initialFilter={option === "low" || option === "out" ? option : "all"} />}
+        {view === "orders" && <Orders key={option} initialStatus={orderStatus(option)} linkedOrder={Number.isSafeInteger(id) && id > 0 ? id : undefined} />}
+      </main>
+    </div>
+  </div>;
 }

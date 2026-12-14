@@ -1,6 +1,6 @@
 # MonaSupply
 
-MonaSupply is a lightweight order and inventory management application foundation. It uses a modular monolith so the Products, Inventory, and Orders domains can evolve independently while sharing one API process and SQLite database.
+MonaSupply is an internal operations application for managing products, inventory, and order fulfillment. It uses a modular monolith so the Products, Inventory, and Orders domains can evolve independently while sharing one API process and SQLite database.
 
 ## Requirements
 
@@ -17,6 +17,8 @@ npm run dev
 ```
 
 Open the Vite URL printed in the terminal (normally `http://localhost:5173`). The root development command starts the API on port 3001 and the web app on port 5173. Vite proxies `/api` requests to the local API.
+
+Use **Overview** for the fulfillment queue, recent activity, and stock alerts. **Products** manages the catalog, **Inventory** tracks available units and adjustments, and **Orders** handles order entry and fulfillment. A fresh database includes sample products, stock movements, and orders in every lifecycle state. Existing populated databases are left intact; use a new `DATABASE_PATH` to preview the expanded sample data without replacing your records.
 
 ## Commands
 

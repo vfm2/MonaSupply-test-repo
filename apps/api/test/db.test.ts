@@ -1,6 +1,6 @@
 import Database from "better-sqlite3";
 import { describe, expect, it } from "vitest";
-import { createApp } from "../src/app.js";
+import { createApp, createServices } from "../src/app.js";
 import { migrate, seedDatabase, type AppDatabase } from "../src/db.js";
 
 function createTestDatabase(): AppDatabase {
@@ -11,27 +11,28 @@ function createTestDatabase(): AppDatabase {
 }
 
 describe("database foundation", () => {
-  it("creates the application schema and deterministic seed once", () => {
+  it("creates the schema and seeds a complete operational snapshot once", () => {
     const db = createTestDatabase();
+    const { inventory, orders } = createServices(db);
     seedDatabase(db);
-    const firstSeed = db.prepare(`
-      SELECT sku, quantity FROM products
-      JOIN inventory ON inventory.product_id = products.id
-      ORDER BY sku
-    `).all();
+    const firstStock = inventory.list({});
+    const firstOrders = orders.list({});
+    const firstAdjustments = inventory.listAdjustments({});
     seedDatabase(db);
-    const secondSeed = db.prepare(`
-      SELECT sku, quantity FROM products
-      JOIN inventory ON inventory.product_id = products.id
-      ORDER BY sku
-    `).all();
     const tables = db.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all() as Array<{ name: string }>;
 
     expect(tables.map((table) => table.name)).toEqual(expect.arrayContaining([
       "products", "inventory", "orders", "order_items", "inventory_adjustments",
     ]));
-    expect(firstSeed).toEqual(secondSeed);
-    expect(firstSeed).toHaveLength(3);
+    expect(inventory.list({})).toEqual(firstStock);
+    expect(orders.list({})).toEqual(firstOrders);
+    expect(inventory.listAdjustments({})).toEqual(firstAdjustments);
+    expect(firstStock.some((level) => level.quantity === 0)).toBe(true);
+    expect(firstStock.some((level) => level.quantity > 0 && level.isLowStock)).toBe(true);
+    expect(new Set(firstOrders.map((order) => order.status))).toEqual(new Set(["pending", "confirmed", "fulfilled", "cancelled"]));
+    const fulfilled = firstOrders.find((order) => order.items.some((item) => item.sku === "TECH-042"));
+    expect(fulfilled).toMatchObject({ status: "fulfilled" });
+    expect(firstAdjustments).toContainEqual(expect.objectContaining({ orderId: fulfilled?.id, delta: -2 }));
     db.close();
   });
 

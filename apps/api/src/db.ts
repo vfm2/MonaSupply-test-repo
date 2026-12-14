@@ -1,6 +1,9 @@
 import Database from "better-sqlite3";
 import { mkdirSync } from "node:fs";
 import { dirname, resolve } from "node:path";
+import { seedDatabase } from "./seed.js";
+
+export { seedDatabase };
 
 export type AppDatabase = InstanceType<typeof Database>;
 
@@ -53,12 +56,6 @@ const migrations = [
   },
 ];
 
-const seedProducts = [
-  { name: "Cedar Desk Organizer", sku: "DESK-001", category: "Office", priceCents: 2499, description: "Solid cedar organizer.", quantity: 18, threshold: 5 },
-  { name: "Recycled Notebook Set", sku: "PAPR-014", category: "Stationery", priceCents: 1299, description: "Three notebooks made with recycled paper.", quantity: 12, threshold: 5 },
-  { name: "Arc LED Task Lamp", sku: "LITE-022", category: "Electronics", priceCents: 6890, description: "Adjustable warm LED desk lamp.", quantity: 8, threshold: 4 },
-];
-
 export function migrate(db: AppDatabase): void {
   db.exec(`CREATE TABLE IF NOT EXISTS schema_migrations (
     id INTEGER PRIMARY KEY,
@@ -78,28 +75,6 @@ export function migrate(db: AppDatabase): void {
         .run(migration.id, "2025-01-01T00:00:00.000Z");
     })();
   }
-}
-
-export function seedDatabase(db: AppDatabase): void {
-  const productCount = (db.prepare("SELECT COUNT(*) AS count FROM products").get() as { count: number }).count;
-  if (productCount > 0) return;
-
-  const insertProduct = db.prepare(`
-    INSERT INTO products (name, sku, category, price_cents, description, created_at)
-    VALUES (@name, @sku, @category, @priceCents, @description, @createdAt)
-  `);
-  const insertInventory = db.prepare(`
-    INSERT INTO inventory (product_id, quantity, low_stock_threshold, updated_at)
-    VALUES (?, ?, ?, ?)
-  `);
-
-  db.transaction(() => {
-    for (const product of seedProducts) {
-      const createdAt = "2025-01-01T00:00:00.000Z";
-      const result = insertProduct.run({ ...product, createdAt });
-      insertInventory.run(Number(result.lastInsertRowid), product.quantity, product.threshold, createdAt);
-    }
-  })();
 }
 
 export function openDatabase(path = process.env.DATABASE_PATH ?? "data/monasupply.sqlite"): AppDatabase {
