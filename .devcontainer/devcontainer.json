@@ -1,0 +1,12 @@
+{
+  "name": "MonaSupply",
+  "image": "mcr.microsoft.com/devcontainers/typescript-node:1-24-bookworm",
+  "postCreateCommand": "npm ci",
+  "forwardPorts": [5173],
+  "portsAttributes": {
+    "5173": {
+      "label": "MonaSupply",
+      "onAutoForward": "openBrowser"
+    }
+  }
+}
