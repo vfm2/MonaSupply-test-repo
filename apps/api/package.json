@@ -8,6 +8,7 @@
     "build": "tsc -p tsconfig.json",
     "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.test.json",
     "start": "node dist/index.js",
+    "postinstall": "node scripts/check-sqlite.js",
     "test": "vitest run",
     "db:init": "tsx src/db-init.ts",
     "db:reset": "tsx src/db-reset.ts"

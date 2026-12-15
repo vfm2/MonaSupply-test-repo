@@ -4,8 +4,9 @@ import { openDatabase } from "./db.js";
 const port = Number(process.env.PORT ?? 3001);
 const db = openDatabase();
 const app = createApp(db);
-const server = app.listen(port, "0.0.0.0", () => {
-  console.log(`MonaSupply API listening on http://localhost:${port}`);
+const host = "127.0.0.1";
+const server = app.listen(port, host, () => {
+  console.log(`MonaSupply API listening on http://${host}:${port}`);
 });
 
 for (const signal of ["SIGINT", "SIGTERM"] as const) {

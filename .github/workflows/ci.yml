@@ -30,3 +30,19 @@ jobs:
         run: npm test
       - name: Build application
         run: npm run build
+      - name: Start compiled API
+        env:
+          DATABASE_PATH: ${{ runner.temp }}/monasupply-smoke.sqlite
+          PORT: "3001"
+        run: |
+          npm start > "$RUNNER_TEMP/api.log" 2>&1 &
+          server_pid=$!
+          for attempt in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:3001/api/health; then
+              kill "$server_pid"
+              exit 0
+            fi
+            sleep 1
+          done
+          cat "$RUNNER_TEMP/api.log"
+          exit 1
