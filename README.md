@@ -96,7 +96,7 @@ npm ci
 npm run dev
 ```
 
-Open the Vite URL printed in the terminal, normally `http://localhost:5173`. The development command also starts the API on port `3001`. If your environment uses GitHub Central Feed Services, install from the repository root with `gh cfs -- npm ci` instead.
+Open the Vite URL printed in the terminal, normally `http://127.0.0.1:5173`. The development command also starts the API on port `3001`. Both servers listen only on `127.0.0.1`, so other devices on your network can't reach them. If your environment uses GitHub Central Feed Services, install from the repository root with `gh cfs -- npm ci` instead.
 
 The API uses `better-sqlite3`, which downloads or compiles a native binary during install. Its install script is approved in the `allowScripts` field of `package.json`. After install, MonaSupply checks that the binary loads and prints a warning if it doesn't. See [Troubleshooting](#troubleshooting).
 
